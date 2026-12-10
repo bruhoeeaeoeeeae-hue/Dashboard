@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(Dashboard VERSION 0.1.0 LANGUAGES CXX)
+project(Dashboard VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,6 +8,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_executable(Dashboard WIN32
     src/main.cpp
+    src/MainWindow.cpp
+    src/ShortcutListView.cpp
+    src/ShortcutStore.cpp
+    src/ShortcutLauncher.cpp
+    src/AddShortcutDialog.cpp
+    src/AppPaths.cpp
+    src/TextEncoding.cpp
 )
 
 target_compile_definitions(Dashboard PRIVATE
@@ -15,6 +22,11 @@ target_compile_definitions(Dashboard PRIVATE
     _UNICODE
     NOMINMAX
     WIN32_LEAN_AND_MEAN
+)
+
+target_link_libraries(Dashboard PRIVATE
+    shell32
+    comdlg32
 )
 
 if(MSVC)
