@@ -1,0 +1,23 @@
+# Build output
+/build/
+/out/
+/CMakeFiles/
+/CMakeCache.txt
+/cmake-build-*/
+*.obj
+*.exe
+*.pdb
+*.ilk
+*.idb
+*.lib
+*.exp
+
+# Visual Studio
+/.vs/
+*.sln
+*.vcxproj
+*.vcxproj.*
+CMakeUserPresets.json
+
+# Freebuff Desktop data
+/.freebuff/
