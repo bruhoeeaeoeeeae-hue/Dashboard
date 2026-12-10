@@ -137,6 +137,9 @@ LRESULT MainWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPAR
         shortcutsView_.OnDeleteSection = [this](std::size_t section) {
             DeleteSection(Sidebar::Page::Applications, section);
         };
+        shortcutsView_.OnSectionMoved = [this](std::size_t from, std::size_t slot) {
+            MoveSection(Sidebar::Page::Applications, from, slot);
+        };
 
         if (!placesView_.Create(window, instance_, true)) {
             return -1;
@@ -158,6 +161,9 @@ LRESULT MainWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPAR
         };
         placesView_.OnDeleteSection = [this](std::size_t section) {
             DeleteSection(Sidebar::Page::Places, section);
+        };
+        placesView_.OnSectionMoved = [this](std::size_t from, std::size_t slot) {
+            MoveSection(Sidebar::Page::Places, from, slot);
         };
 
         importButton_ = CreateWindowExW(
@@ -546,6 +552,29 @@ void MainWindow::ImportTaskbar()
 
     const std::wstring message = L"Added " + std::to_wstring(added) + L" shortcuts to General.";
     MessageBoxW(window_, message.c_str(), L"Import taskbar", MB_OK | MB_ICONINFORMATION);
+}
+
+void MainWindow::MoveSection(Sidebar::Page page, std::size_t fromSection, std::size_t toSlot)
+{
+    std::vector<Section>& sections = Sections(page);
+    if (fromSection >= sections.size() || toSlot > sections.size()) {
+        return;
+    }
+
+    const Section moved = sections[fromSection];
+    sections.erase(sections.begin() + static_cast<std::ptrdiff_t>(fromSection));
+
+    if (toSlot > fromSection) {
+        --toSlot;
+    }
+    if (toSlot > sections.size()) {
+        toSlot = sections.size();
+    }
+
+    sections.insert(sections.begin() + static_cast<std::ptrdiff_t>(toSlot), moved);
+
+    Save(page);
+    Refresh(page);
 }
 
 void MainWindow::AddSection(Sidebar::Page page)

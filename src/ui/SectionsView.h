@@ -33,6 +33,7 @@ public:
     std::function<void(std::size_t, std::size_t, std::size_t, std::size_t)> OnItemMoved;
     std::function<void(std::size_t)> OnRenameSection;
     std::function<void(std::size_t)> OnDeleteSection;
+    std::function<void(std::size_t, std::size_t)> OnSectionMoved;
 
     bool Create(HWND parent, HINSTANCE instance, bool showLabels);
     HWND Handle() const { return window_; }
@@ -69,6 +70,8 @@ private:
     void DrawPencil(HDC device, const RECT& box, COLORREF color);
     void DrawDropMarker(HDC device);
     void DrawGhost(HDC device);
+    void DrawSectionMarker(HDC device);
+    void DrawSectionGhost(HDC device);
 
     void OnMouseMove(int x, int y);
     void OnLeftButtonDown(int x, int y);
@@ -84,6 +87,7 @@ private:
     int PencilAt(int x, int y) const;
     int HeaderAt(int x, int y) const;
     int SectionAt(int y) const;
+    int SectionSlotAt(int y) const;
     int SlotAt(int section, int x, int y) const;
     int ContentHeight() const;
     void UpdateScrollBar();
@@ -112,6 +116,10 @@ private:
     int pressedPencil_ = -1;
     int pressedHeader_ = -1;
     POINT pressPoint_{0, 0};
+
+    bool sectionDragging_ = false;
+    int sectionDragIndex_ = -1;
+    int sectionDropSlot_ = -1;
 
     bool dragging_ = false;
     int dragSection_ = -1;
