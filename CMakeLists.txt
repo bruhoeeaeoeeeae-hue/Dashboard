@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(Dashboard VERSION 0.4.0 LANGUAGES CXX RC)
+project(Dashboard VERSION 0.5.0 LANGUAGES CXX RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -11,11 +11,13 @@ add_executable(Dashboard WIN32
     src/main.cpp
     src/ui/MainWindow.cpp
     src/ui/Sidebar.cpp
-    src/ui/TileGridView.cpp
+    src/ui/SectionsView.cpp
     src/ui/NavIcon.cpp
-    src/core/ShortcutStore.cpp
+    src/ui/TextPrompt.cpp
+    src/core/SectionStore.cpp
     src/core/AppPaths.cpp
     src/core/TextEncoding.cpp
+    src/core/TextUtil.cpp
     src/shell/ShortcutLauncher.cpp
     src/shell/AddShortcutDialog.cpp
     src/shell/FolderPicker.cpp

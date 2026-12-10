@@ -6,10 +6,12 @@
 #include <utility>
 
 #include "core/AppPaths.h"
+#include "core/TextUtil.h"
 #include "shell/AddShortcutDialog.h"
 #include "shell/FolderPicker.h"
 #include "shell/IconLoader.h"
 #include "shell/ShortcutLauncher.h"
+#include "ui/TextPrompt.h"
 
 namespace {
 
@@ -19,6 +21,7 @@ constexpr int kAppIconId = 101;
 
 constexpr int kHeaderHeight = 48;
 constexpr int kDeleteCheckboxId = 301;
+constexpr int kNewSectionButtonId = 302;
 
 } // namespace
 
@@ -102,29 +105,65 @@ LRESULT MainWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPAR
 {
     switch (message) {
     case WM_CREATE: {
-        shortcuts_ = shortcutStore_.Load();
-        places_ = placeStore_.Load();
+        shortcutSections_ = shortcutStore_.Load();
+        placeSections_ = placeStore_.Load();
 
         if (!sidebar_.Create(window, instance_)) {
             return -1;
         }
         sidebar_.OnPageSelected = [this](Sidebar::Page page) { ShowPage(page); };
 
-        if (!shortcutsView_.Create(window, instance_, false, L"No shortcuts yet. Click + to add one.")) {
+        if (!shortcutsView_.Create(window, instance_, false)) {
             return -1;
         }
-        shortcutsView_.OnAddRequested = [this] { AddShortcut(); };
-        shortcutsView_.OnTileActivated = [this](std::size_t index) { OpenShortcut(index); };
-        shortcutsView_.OnTileMoved = [this](std::size_t from, std::size_t to) { MoveShortcut(from, to); };
-        shortcutsView_.OnDeleteRequested = [this](std::size_t index) { DeleteShortcut(index); };
+        shortcutsView_.OnAddItem = [this](std::size_t section) {
+            AddItem(Sidebar::Page::Applications, section);
+        };
+        shortcutsView_.OnItemActivated = [this](std::size_t section, std::size_t index) {
+            OpenItem(Sidebar::Page::Applications, section, index);
+        };
+        shortcutsView_.OnItemDelete = [this](std::size_t section, std::size_t index) {
+            DeleteItem(Sidebar::Page::Applications, section, index);
+        };
+        shortcutsView_.OnItemMoved = [this](std::size_t fromSection, std::size_t fromIndex, std::size_t toSection, std::size_t toIndex) {
+            MoveItem(Sidebar::Page::Applications, fromSection, fromIndex, toSection, toIndex);
+        };
+        shortcutsView_.OnRenameSection = [this](std::size_t section) {
+            RenameSection(Sidebar::Page::Applications, section);
+        };
 
-        if (!placesView_.Create(window, instance_, true, L"No places yet. Click + to add a folder.")) {
+        if (!placesView_.Create(window, instance_, true)) {
             return -1;
         }
-        placesView_.OnAddRequested = [this] { AddPlace(); };
-        placesView_.OnTileActivated = [this](std::size_t index) { OpenPlace(index); };
-        placesView_.OnTileMoved = [this](std::size_t from, std::size_t to) { MovePlace(from, to); };
-        placesView_.OnDeleteRequested = [this](std::size_t index) { DeletePlace(index); };
+        placesView_.OnAddItem = [this](std::size_t section) {
+            AddItem(Sidebar::Page::Places, section);
+        };
+        placesView_.OnItemActivated = [this](std::size_t section, std::size_t index) {
+            OpenItem(Sidebar::Page::Places, section, index);
+        };
+        placesView_.OnItemDelete = [this](std::size_t section, std::size_t index) {
+            DeleteItem(Sidebar::Page::Places, section, index);
+        };
+        placesView_.OnItemMoved = [this](std::size_t fromSection, std::size_t fromIndex, std::size_t toSection, std::size_t toIndex) {
+            MoveItem(Sidebar::Page::Places, fromSection, fromIndex, toSection, toIndex);
+        };
+        placesView_.OnRenameSection = [this](std::size_t section) {
+            RenameSection(Sidebar::Page::Places, section);
+        };
+
+        newSectionButton_ = CreateWindowExW(
+            0,
+            L"BUTTON",
+            L"New section",
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+            0,
+            0,
+            0,
+            0,
+            window,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(kNewSectionButtonId)),
+            instance_,
+            nullptr);
 
         deleteCheckbox_ = CreateWindowExW(
             0,
@@ -140,22 +179,26 @@ LRESULT MainWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPAR
             instance_,
             nullptr);
 
-        if (deleteCheckbox_ == nullptr) {
+        if (newSectionButton_ == nullptr || deleteCheckbox_ == nullptr) {
             return -1;
         }
 
-        RefreshShortcuts();
-        RefreshPlaces();
+        Refresh(Sidebar::Page::Applications);
+        Refresh(Sidebar::Page::Places);
         ShowPage(Sidebar::Page::Applications);
         return 0;
     }
 
-    case WM_COMMAND:
-        if (LOWORD(wParam) == kDeleteCheckboxId && HIWORD(wParam) == BN_CLICKED) {
+    case WM_COMMAND: {
+        const int id = LOWORD(wParam);
+        if (id == kDeleteCheckboxId && HIWORD(wParam) == BN_CLICKED) {
             deleteMode_ = IsDlgButtonChecked(window, kDeleteCheckboxId) == BST_CHECKED;
             ApplyDeleteMode();
+        } else if (id == kNewSectionButtonId && HIWORD(wParam) == BN_CLICKED) {
+            AddSection(activePage_);
         }
         return 0;
+    }
 
     case WM_SIZE:
         Layout(LOWORD(lParam), HIWORD(lParam));
@@ -179,9 +222,15 @@ void MainWindow::Layout(int width, int height)
     if (sidebar_.Handle() != nullptr) {
         MoveWindow(sidebar_.Handle(), 0, 0, sidebarWidth, height, TRUE);
     }
+
+    const int right = std::max(0, width - 24);
     if (deleteCheckbox_ != nullptr) {
-        MoveWindow(deleteCheckbox_, std::max(0, width - 176), 14, 150, 24, TRUE);
+        MoveWindow(deleteCheckbox_, right - 150, 14, 150, 24, TRUE);
     }
+    if (newSectionButton_ != nullptr) {
+        MoveWindow(newSectionButton_, right - 150 - 12 - 110, 12, 110, 28, TRUE);
+    }
+
     if (shortcutsView_.Handle() != nullptr) {
         MoveWindow(shortcutsView_.Handle(), sidebarWidth, kHeaderHeight, contentWidth, contentHeight, TRUE);
     }
@@ -192,6 +241,7 @@ void MainWindow::Layout(int width, int height)
 
 void MainWindow::ShowPage(Sidebar::Page page)
 {
+    activePage_ = page;
     const bool showShortcuts = page == Sidebar::Page::Applications;
 
     ShowWindow(shortcutsView_.Handle(), showShortcuts ? SW_SHOW : SW_HIDE);
@@ -205,129 +255,219 @@ void MainWindow::ApplyDeleteMode()
     placesView_.SetDeleteMode(deleteMode_);
 }
 
-void MainWindow::AddShortcut()
+std::vector<Section>& MainWindow::Sections(Sidebar::Page page)
 {
-    const std::optional<Shortcut> shortcut = AddShortcutDialog::Show(window_);
-    if (!shortcut.has_value()) {
+    return page == Sidebar::Page::Applications ? shortcutSections_ : placeSections_;
+}
+
+SectionStore& MainWindow::Store(Sidebar::Page page)
+{
+    return page == Sidebar::Page::Applications ? shortcutStore_ : placeStore_;
+}
+
+void MainWindow::Save(Sidebar::Page page)
+{
+    Store(page).Save(Sections(page));
+}
+
+void MainWindow::Refresh(Sidebar::Page page)
+{
+    if (page == Sidebar::Page::Applications) {
+        shortcutsView_.SetSections(BuildTiles(shortcutSections_, false));
+    } else {
+        placesView_.SetSections(BuildTiles(placeSections_, true));
+    }
+}
+
+std::vector<SectionTiles> MainWindow::BuildTiles(const std::vector<Section>& sections, bool folders) const
+{
+    std::vector<SectionTiles> result;
+    result.reserve(sections.size());
+
+    for (const Section& section : sections) {
+        SectionTiles tiles;
+        tiles.name = section.name;
+        tiles.tiles.reserve(section.items.size());
+
+        for (const Shortcut& item : section.items) {
+            SectionTile tile;
+            tile.label = item.name;
+
+            if (folders) {
+                tile.folderGlyph = true;
+            } else {
+                tile.icon = IconLoader::Load(item.target);
+            }
+
+            tiles.tiles.push_back(std::move(tile));
+        }
+
+        result.push_back(std::move(tiles));
+    }
+
+    return result;
+}
+
+void MainWindow::AddItem(Sidebar::Page page, std::size_t sectionIndex)
+{
+    std::vector<Section>& sections = Sections(page);
+    if (sectionIndex >= sections.size()) {
         return;
     }
 
-    shortcuts_.push_back(*shortcut);
-    shortcutStore_.Save(shortcuts_);
-    RefreshShortcuts();
+    if (page == Sidebar::Page::Applications) {
+        const std::optional<Shortcut> shortcut = AddShortcutDialog::Show(window_);
+        if (!shortcut.has_value()) {
+            return;
+        }
+
+        sections[sectionIndex].items.push_back(*shortcut);
+    } else {
+        const std::optional<std::wstring> folder = FolderPicker::Show(window_);
+        if (!folder.has_value()) {
+            return;
+        }
+
+        const std::filesystem::path path(*folder);
+
+        Shortcut place;
+        place.name = path.filename().wstring();
+        if (place.name.empty()) {
+            place.name = path.wstring();
+        }
+        place.target = *folder;
+
+        sections[sectionIndex].items.push_back(place);
+    }
+
+    Save(page);
+    Refresh(page);
 }
 
-void MainWindow::AddPlace()
+void MainWindow::OpenItem(Sidebar::Page page, std::size_t sectionIndex, std::size_t index)
 {
-    const std::optional<std::wstring> folder = FolderPicker::Show(window_);
-    if (!folder.has_value()) {
+    std::vector<Section>& sections = Sections(page);
+    if (sectionIndex >= sections.size()) {
         return;
     }
 
-    const std::filesystem::path path(*folder);
-
-    Shortcut place;
-    place.name = path.filename().wstring();
-    if (place.name.empty()) {
-        place.name = path.wstring();
-    }
-    place.target = *folder;
-
-    places_.push_back(place);
-    placeStore_.Save(places_);
-    RefreshPlaces();
-}
-
-void MainWindow::OpenShortcut(std::size_t index)
-{
-    if (index < shortcuts_.size()) {
-        ShortcutLauncher::Launch(shortcuts_[index]);
-    }
-}
-
-void MainWindow::OpenPlace(std::size_t index)
-{
-    if (index < places_.size()) {
-        ShortcutLauncher::OpenFolder(places_[index].target);
-    }
-}
-
-void MainWindow::MoveShortcut(std::size_t from, std::size_t to)
-{
-    if (from >= shortcuts_.size() || to >= shortcuts_.size() || from == to) {
+    std::vector<Shortcut>& items = sections[sectionIndex].items;
+    if (index >= items.size()) {
         return;
     }
 
-    const Shortcut moved = shortcuts_[from];
-    shortcuts_.erase(shortcuts_.begin() + static_cast<std::ptrdiff_t>(from));
-    shortcuts_.insert(shortcuts_.begin() + static_cast<std::ptrdiff_t>(to), moved);
-
-    shortcutStore_.Save(shortcuts_);
-    RefreshShortcuts();
+    if (page == Sidebar::Page::Applications) {
+        ShortcutLauncher::Launch(items[index]);
+    } else {
+        ShortcutLauncher::OpenFolder(items[index].target);
+    }
 }
 
-void MainWindow::MovePlace(std::size_t from, std::size_t to)
+void MainWindow::DeleteItem(Sidebar::Page page, std::size_t sectionIndex, std::size_t index)
 {
-    if (from >= places_.size() || to >= places_.size() || from == to) {
+    std::vector<Section>& sections = Sections(page);
+    if (sectionIndex >= sections.size()) {
         return;
     }
 
-    const Shortcut moved = places_[from];
-    places_.erase(places_.begin() + static_cast<std::ptrdiff_t>(from));
-    places_.insert(places_.begin() + static_cast<std::ptrdiff_t>(to), moved);
-
-    placeStore_.Save(places_);
-    RefreshPlaces();
-}
-
-void MainWindow::DeleteShortcut(std::size_t index)
-{
-    if (index >= shortcuts_.size()) {
+    std::vector<Shortcut>& items = sections[sectionIndex].items;
+    if (index >= items.size()) {
         return;
     }
 
-    shortcuts_.erase(shortcuts_.begin() + static_cast<std::ptrdiff_t>(index));
-    shortcutStore_.Save(shortcuts_);
-    RefreshShortcuts();
+    items.erase(items.begin() + static_cast<std::ptrdiff_t>(index));
+
+    Save(page);
+    Refresh(page);
 }
 
-void MainWindow::DeletePlace(std::size_t index)
+void MainWindow::MoveItem(
+    Sidebar::Page page,
+    std::size_t fromSection,
+    std::size_t fromIndex,
+    std::size_t toSection,
+    std::size_t toIndex)
 {
-    if (index >= places_.size()) {
+    std::vector<Section>& sections = Sections(page);
+    if (fromSection >= sections.size() || toSection >= sections.size()) {
         return;
     }
 
-    places_.erase(places_.begin() + static_cast<std::ptrdiff_t>(index));
-    placeStore_.Save(places_);
-    RefreshPlaces();
-}
+    std::vector<Shortcut>& source = sections[fromSection].items;
+    std::vector<Shortcut>& target = sections[toSection].items;
 
-void MainWindow::RefreshShortcuts()
-{
-    std::vector<Tile> tiles;
-    tiles.reserve(shortcuts_.size());
-
-    for (const Shortcut& shortcut : shortcuts_) {
-        Tile tile;
-        tile.label = shortcut.name;
-        tile.icon = IconLoader::Load(shortcut.target);
-        tiles.push_back(std::move(tile));
+    if (fromIndex >= source.size()) {
+        return;
     }
 
-    shortcutsView_.SetTiles(std::move(tiles));
-}
-
-void MainWindow::RefreshPlaces()
-{
-    std::vector<Tile> tiles;
-    tiles.reserve(places_.size());
-
-    for (const Shortcut& place : places_) {
-        Tile tile;
-        tile.label = place.name;
-        tile.folderGlyph = true;
-        tiles.push_back(std::move(tile));
+    if (toIndex > target.size()) {
+        toIndex = target.size();
     }
 
-    placesView_.SetTiles(std::move(tiles));
+    const Shortcut moved = source[fromIndex];
+    source.erase(source.begin() + static_cast<std::ptrdiff_t>(fromIndex));
+
+    if (fromSection == toSection && toIndex > fromIndex) {
+        --toIndex;
+    }
+
+    if (toIndex > target.size()) {
+        toIndex = target.size();
+    }
+
+    target.insert(target.begin() + static_cast<std::ptrdiff_t>(toIndex), moved);
+
+    Save(page);
+    Refresh(page);
+}
+
+void MainWindow::RenameSection(Sidebar::Page page, std::size_t sectionIndex)
+{
+    std::vector<Section>& sections = Sections(page);
+    if (sectionIndex >= sections.size()) {
+        return;
+    }
+
+    const std::optional<std::wstring> name = TextPrompt::Show(
+        window_, instance_, L"Rename section", sections[sectionIndex].name);
+
+    if (!name.has_value()) {
+        return;
+    }
+
+    const std::wstring cleaned = TextUtil::SanitizeSectionName(*name);
+    if (cleaned.empty()) {
+        return;
+    }
+
+    sections[sectionIndex].name = cleaned;
+
+    Save(page);
+    Refresh(page);
+}
+
+void MainWindow::AddSection(Sidebar::Page page)
+{
+    const std::optional<std::wstring> name = TextPrompt::Show(
+        window_, instance_, L"New section", L"New section");
+
+    if (!name.has_value()) {
+        return;
+    }
+
+    const std::wstring cleaned = TextUtil::SanitizeSectionName(*name);
+    if (cleaned.empty()) {
+        return;
+    }
+
+    Sections(page).push_back(Section{cleaned, {}});
+
+    Save(page);
+    Refresh(page);
+
+    if (page == Sidebar::Page::Applications) {
+        shortcutsView_.ScrollToEnd();
+    } else {
+        placesView_.ScrollToEnd();
+    }
 }

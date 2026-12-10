@@ -5,12 +5,12 @@
 #include <cstddef>
 #include <vector>
 
-#include "core/Shortcut.h"
-#include "core/ShortcutStore.h"
+#include "core/Section.h"
+#include "core/SectionStore.h"
+#include "ui/SectionsView.h"
 #include "ui/Sidebar.h"
-#include "ui/TileGridView.h"
 
-// The top-level window. It holds the data, the sidebar and the two pages.
+// The top-level window. It holds the page data, the sidebar and the two pages.
 class MainWindow {
 public:
     explicit MainWindow(HINSTANCE instance);
@@ -28,29 +28,38 @@ private:
     void ShowPage(Sidebar::Page page);
     void ApplyDeleteMode();
 
-    void AddShortcut();
-    void AddPlace();
-    void OpenShortcut(std::size_t index);
-    void OpenPlace(std::size_t index);
-    void MoveShortcut(std::size_t from, std::size_t to);
-    void MovePlace(std::size_t from, std::size_t to);
-    void DeleteShortcut(std::size_t index);
-    void DeletePlace(std::size_t index);
-    void RefreshShortcuts();
-    void RefreshPlaces();
+    void AddItem(Sidebar::Page page, std::size_t sectionIndex);
+    void OpenItem(Sidebar::Page page, std::size_t sectionIndex, std::size_t index);
+    void DeleteItem(Sidebar::Page page, std::size_t sectionIndex, std::size_t index);
+    void MoveItem(
+        Sidebar::Page page,
+        std::size_t fromSection,
+        std::size_t fromIndex,
+        std::size_t toSection,
+        std::size_t toIndex);
+    void RenameSection(Sidebar::Page page, std::size_t sectionIndex);
+    void AddSection(Sidebar::Page page);
+
+    std::vector<Section>& Sections(Sidebar::Page page);
+    SectionStore& Store(Sidebar::Page page);
+    void Save(Sidebar::Page page);
+    void Refresh(Sidebar::Page page);
+    std::vector<SectionTiles> BuildTiles(const std::vector<Section>& sections, bool folders) const;
 
     HINSTANCE instance_ = nullptr;
     HWND window_ = nullptr;
     HWND deleteCheckbox_ = nullptr;
+    HWND newSectionButton_ = nullptr;
     bool deleteMode_ = false;
+    Sidebar::Page activePage_ = Sidebar::Page::Applications;
 
-    ShortcutStore shortcutStore_;
-    ShortcutStore placeStore_;
+    SectionStore shortcutStore_;
+    SectionStore placeStore_;
 
     Sidebar sidebar_;
-    TileGridView shortcutsView_;
-    TileGridView placesView_;
+    SectionsView shortcutsView_;
+    SectionsView placesView_;
 
-    std::vector<Shortcut> shortcuts_;
-    std::vector<Shortcut> places_;
+    std::vector<Section> shortcutSections_;
+    std::vector<Section> placeSections_;
 };
