@@ -280,6 +280,9 @@ void MainWindow::ShowPage(Sidebar::Page page)
 
     ShowWindow(shortcutsView_.Handle(), showShortcuts ? SW_SHOW : SW_HIDE);
     ShowWindow(placesView_.Handle(), showShortcuts ? SW_HIDE : SW_SHOW);
+    if (importButton_ != nullptr) {
+        ShowWindow(importButton_, showShortcuts ? SW_SHOW : SW_HIDE);
+    }
     sidebar_.SetSelected(page);
 }
 
