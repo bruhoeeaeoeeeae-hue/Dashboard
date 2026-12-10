@@ -1,7 +1,7 @@
 #include <windows.h>
 #include <objbase.h>
 
-#include "MainWindow.h"
+#include "ui/MainWindow.h"
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 {

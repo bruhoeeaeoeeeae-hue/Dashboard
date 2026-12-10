@@ -2,7 +2,7 @@
 
 #include <string>
 
-#include "Shortcut.h"
+#include "core/Shortcut.h"
 
 // Opens the target of a shortcut.
 class ShortcutLauncher {

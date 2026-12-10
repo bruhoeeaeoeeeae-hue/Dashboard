@@ -8,18 +8,20 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_executable(Dashboard WIN32
     src/main.cpp
-    src/MainWindow.cpp
-    src/Sidebar.cpp
-    src/TileGridView.cpp
-    src/NavIcon.cpp
-    src/ShortcutStore.cpp
-    src/ShortcutLauncher.cpp
-    src/AddShortcutDialog.cpp
-    src/FolderPicker.cpp
-    src/AppPaths.cpp
-    src/TextEncoding.cpp
-    src/IconLoader.cpp
+    src/ui/MainWindow.cpp
+    src/ui/Sidebar.cpp
+    src/ui/TileGridView.cpp
+    src/ui/NavIcon.cpp
+    src/core/ShortcutStore.cpp
+    src/core/AppPaths.cpp
+    src/core/TextEncoding.cpp
+    src/shell/ShortcutLauncher.cpp
+    src/shell/AddShortcutDialog.cpp
+    src/shell/FolderPicker.cpp
+    src/shell/IconLoader.cpp
 )
+
+target_include_directories(Dashboard PRIVATE src)
 
 target_compile_definitions(Dashboard PRIVATE
     UNICODE

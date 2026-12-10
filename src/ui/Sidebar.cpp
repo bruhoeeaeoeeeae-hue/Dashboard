@@ -1,6 +1,6 @@
-#include "Sidebar.h"
+#include "ui/Sidebar.h"
 
-#include "NavIcon.h"
+#include "ui/NavIcon.h"
 
 namespace {
 

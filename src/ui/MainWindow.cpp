@@ -1,15 +1,15 @@
-#include "MainWindow.h"
+#include "ui/MainWindow.h"
 
 #include <algorithm>
 #include <filesystem>
 #include <optional>
 #include <utility>
 
-#include "AddShortcutDialog.h"
-#include "AppPaths.h"
-#include "FolderPicker.h"
-#include "IconLoader.h"
-#include "ShortcutLauncher.h"
+#include "core/AppPaths.h"
+#include "shell/AddShortcutDialog.h"
+#include "shell/FolderPicker.h"
+#include "shell/IconLoader.h"
+#include "shell/ShortcutLauncher.h"
 
 namespace {
 

@@ -1,4 +1,4 @@
-#include "NavIcon.h"
+#include "ui/NavIcon.h"
 
 void NavIcon::DrawApplications(HDC device, const RECT& area, COLORREF color)
 {

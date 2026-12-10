@@ -1,4 +1,4 @@
-#include "IconLoader.h"
+#include "shell/IconLoader.h"
 
 #include <shellapi.h>
 

@@ -1,4 +1,4 @@
-#include "ShortcutLauncher.h"
+#include "shell/ShortcutLauncher.h"
 
 #include <windows.h>
 #include <shellapi.h>

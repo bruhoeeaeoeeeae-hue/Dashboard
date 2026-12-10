@@ -1,4 +1,4 @@
-#include "TileGridView.h"
+#include "ui/TileGridView.h"
 
 #include <windowsx.h>
 
@@ -6,8 +6,8 @@
 #include <cstdlib>
 #include <utility>
 
-#include "IconLoader.h"
-#include "NavIcon.h"
+#include "shell/IconLoader.h"
+#include "ui/NavIcon.h"
 
 namespace {
 

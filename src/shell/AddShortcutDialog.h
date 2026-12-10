@@ -4,7 +4,7 @@
 
 #include <optional>
 
-#include "Shortcut.h"
+#include "core/Shortcut.h"
 
 // Asks the user to pick an app or file and turns it into a shortcut.
 class AddShortcutDialog {

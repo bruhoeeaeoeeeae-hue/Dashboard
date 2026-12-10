@@ -5,10 +5,10 @@
 #include <cstddef>
 #include <vector>
 
-#include "Shortcut.h"
-#include "ShortcutStore.h"
-#include "Sidebar.h"
-#include "TileGridView.h"
+#include "core/Shortcut.h"
+#include "core/ShortcutStore.h"
+#include "ui/Sidebar.h"
+#include "ui/TileGridView.h"
 
 // The top-level window. It holds the data, the sidebar and the two pages.
 class MainWindow {

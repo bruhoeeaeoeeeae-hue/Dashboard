@@ -1,4 +1,4 @@
-#include "ShortcutStore.h"
+#include "core/ShortcutStore.h"
 
 #include <fstream>
 #include <sstream>
@@ -6,7 +6,7 @@
 #include <system_error>
 #include <utility>
 
-#include "TextEncoding.h"
+#include "core/TextEncoding.h"
 
 namespace {
 

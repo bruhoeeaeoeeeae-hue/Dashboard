@@ -1,4 +1,4 @@
-#include "AddShortcutDialog.h"
+#include "shell/AddShortcutDialog.h"
 
 #include <commdlg.h>
 

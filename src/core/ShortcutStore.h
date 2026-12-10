@@ -3,7 +3,7 @@
 #include <filesystem>
 #include <vector>
 
-#include "Shortcut.h"
+#include "core/Shortcut.h"
 
 // Reads and writes a list of shortcuts in one file.
 class ShortcutStore {
