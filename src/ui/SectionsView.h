@@ -30,6 +30,7 @@ public:
     std::function<void(std::size_t)> OnAddItem;
     std::function<void(std::size_t, std::size_t)> OnItemActivated;
     std::function<void(std::size_t, std::size_t)> OnItemDelete;
+    std::function<void(std::size_t, std::size_t)> OnItemRenamed;
     std::function<void(std::size_t, std::size_t, std::size_t, std::size_t)> OnItemMoved;
     std::function<void(std::size_t)> OnRenameSection;
     std::function<void(std::size_t)> OnDeleteSection;
@@ -41,6 +42,7 @@ public:
     // The view takes ownership of the icons in the tiles.
     void SetSections(std::vector<SectionTiles> sections);
     void SetDeleteMode(bool enabled);
+    void SetRenameMode(bool enabled);
     void ScrollToEnd();
 
 private:
@@ -106,6 +108,7 @@ private:
     int clientHeight_ = 0;
     int scrollY_ = 0;
     bool deleteMode_ = false;
+    bool renameMode_ = false;
 
     int hoverSection_ = -1;
     int hoverIndex_ = -1;

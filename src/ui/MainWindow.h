@@ -26,7 +26,7 @@ private:
 
     void Layout(int width, int height);
     void ShowPage(Sidebar::Page page);
-    void ApplyDeleteMode();
+    void ApplyModes();
 
     void AddItem(Sidebar::Page page, std::size_t sectionIndex);
     void OpenItem(Sidebar::Page page, std::size_t sectionIndex, std::size_t index);
@@ -38,6 +38,7 @@ private:
         std::size_t toSection,
         std::size_t toIndex);
     void RenameSection(Sidebar::Page page, std::size_t sectionIndex);
+    void RenameItem(Sidebar::Page page, std::size_t sectionIndex, std::size_t index);
     void DeleteSection(Sidebar::Page page, std::size_t sectionIndex);
     void MoveSection(Sidebar::Page page, std::size_t fromSection, std::size_t toSlot);
     void AddSection(Sidebar::Page page);
@@ -52,9 +53,11 @@ private:
     HINSTANCE instance_ = nullptr;
     HWND window_ = nullptr;
     HWND deleteCheckbox_ = nullptr;
+    HWND renameCheckbox_ = nullptr;
     HWND newSectionButton_ = nullptr;
     HWND importButton_ = nullptr;
     bool deleteMode_ = false;
+    bool renameMode_ = false;
     Sidebar::Page activePage_ = Sidebar::Page::Applications;
 
     SectionStore shortcutStore_;

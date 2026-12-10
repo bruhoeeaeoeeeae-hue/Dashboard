@@ -25,6 +25,7 @@ constexpr int kHeaderHeight = 48;
 constexpr int kDeleteCheckboxId = 301;
 constexpr int kNewSectionButtonId = 302;
 constexpr int kImportButtonId = 303;
+constexpr int kRenameCheckboxId = 304;
 
 } // namespace
 
@@ -165,6 +166,9 @@ LRESULT MainWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPAR
         placesView_.OnSectionMoved = [this](std::size_t from, std::size_t slot) {
             MoveSection(Sidebar::Page::Places, from, slot);
         };
+        placesView_.OnItemRenamed = [this](std::size_t section, std::size_t index) {
+            RenameItem(Sidebar::Page::Places, section, index);
+        };
 
         importButton_ = CreateWindowExW(
             0,
@@ -208,7 +212,22 @@ LRESULT MainWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPAR
             instance_,
             nullptr);
 
-        if (newSectionButton_ == nullptr || deleteCheckbox_ == nullptr || importButton_ == nullptr) {
+        renameCheckbox_ = CreateWindowExW(
+            0,
+            L"BUTTON",
+            L"Rename mode",
+            WS_CHILD | WS_TABSTOP | BS_AUTOCHECKBOX,
+            0,
+            0,
+            0,
+            0,
+            window,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(kRenameCheckboxId)),
+            instance_,
+            nullptr);
+
+        if (newSectionButton_ == nullptr || deleteCheckbox_ == nullptr || importButton_ == nullptr
+            || renameCheckbox_ == nullptr) {
             return -1;
         }
 
@@ -222,7 +241,18 @@ LRESULT MainWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPAR
         const int id = LOWORD(wParam);
         if (id == kDeleteCheckboxId && HIWORD(wParam) == BN_CLICKED) {
             deleteMode_ = IsDlgButtonChecked(window, kDeleteCheckboxId) == BST_CHECKED;
-            ApplyDeleteMode();
+            if (deleteMode_) {
+                renameMode_ = false;
+                CheckDlgButton(window, kRenameCheckboxId, BST_UNCHECKED);
+            }
+            ApplyModes();
+        } else if (id == kRenameCheckboxId && HIWORD(wParam) == BN_CLICKED) {
+            renameMode_ = IsDlgButtonChecked(window, kRenameCheckboxId) == BST_CHECKED;
+            if (renameMode_) {
+                deleteMode_ = false;
+                CheckDlgButton(window, kDeleteCheckboxId, BST_UNCHECKED);
+            }
+            ApplyModes();
         } else if (id == kNewSectionButtonId && HIWORD(wParam) == BN_CLICKED) {
             AddSection(activePage_);
         } else if (id == kImportButtonId && HIWORD(wParam) == BN_CLICKED) {
@@ -255,14 +285,26 @@ void MainWindow::Layout(int width, int height)
     }
 
     const int right = std::max(0, width - 24);
-    if (deleteCheckbox_ != nullptr) {
-        MoveWindow(deleteCheckbox_, right - 150, 14, 150, 24, TRUE);
+    int x = right;
+
+    if (deleteCheckbox_ != nullptr && IsWindowVisible(deleteCheckbox_)) {
+        x -= 150;
+        MoveWindow(deleteCheckbox_, x, 14, 150, 24, TRUE);
+        x -= 12;
     }
-    if (newSectionButton_ != nullptr) {
-        MoveWindow(newSectionButton_, right - 150 - 12 - 110, 12, 110, 28, TRUE);
+    if (renameCheckbox_ != nullptr && IsWindowVisible(renameCheckbox_)) {
+        x -= 130;
+        MoveWindow(renameCheckbox_, x, 14, 130, 24, TRUE);
+        x -= 12;
     }
-    if (importButton_ != nullptr) {
-        MoveWindow(importButton_, right - 150 - 12 - 110 - 12 - 120, 12, 120, 28, TRUE);
+    if (newSectionButton_ != nullptr && IsWindowVisible(newSectionButton_)) {
+        x -= 110;
+        MoveWindow(newSectionButton_, x, 12, 110, 28, TRUE);
+        x -= 12;
+    }
+    if (importButton_ != nullptr && IsWindowVisible(importButton_)) {
+        x -= 120;
+        MoveWindow(importButton_, x, 12, 120, 28, TRUE);
     }
 
     if (shortcutsView_.Handle() != nullptr) {
@@ -283,13 +325,28 @@ void MainWindow::ShowPage(Sidebar::Page page)
     if (importButton_ != nullptr) {
         ShowWindow(importButton_, showShortcuts ? SW_SHOW : SW_HIDE);
     }
+    if (renameCheckbox_ != nullptr) {
+        ShowWindow(renameCheckbox_, showShortcuts ? SW_HIDE : SW_SHOW);
+    }
+
+    if (showShortcuts && renameMode_) {
+        renameMode_ = false;
+        CheckDlgButton(window_, kRenameCheckboxId, BST_UNCHECKED);
+        ApplyModes();
+    }
+
+    RECT client{};
+    GetClientRect(window_, &client);
+    Layout(client.right, client.bottom);
+
     sidebar_.SetSelected(page);
 }
 
-void MainWindow::ApplyDeleteMode()
+void MainWindow::ApplyModes()
 {
     shortcutsView_.SetDeleteMode(deleteMode_);
     placesView_.SetDeleteMode(deleteMode_);
+    placesView_.SetRenameMode(renameMode_);
 }
 
 std::vector<Section>& MainWindow::Sections(Sidebar::Page page)
@@ -453,6 +510,36 @@ void MainWindow::MoveItem(
     }
 
     target.insert(target.begin() + static_cast<std::ptrdiff_t>(toIndex), moved);
+
+    Save(page);
+    Refresh(page);
+}
+
+void MainWindow::RenameItem(Sidebar::Page page, std::size_t sectionIndex, std::size_t index)
+{
+    std::vector<Section>& sections = Sections(page);
+    if (sectionIndex >= sections.size()) {
+        return;
+    }
+
+    std::vector<Shortcut>& items = sections[sectionIndex].items;
+    if (index >= items.size()) {
+        return;
+    }
+
+    const std::optional<std::wstring> name = TextPrompt::Show(
+        window_, instance_, L"Rename place", items[index].name);
+
+    if (!name.has_value()) {
+        return;
+    }
+
+    const std::wstring cleaned = TextUtil::Trim(*name);
+    if (cleaned.empty()) {
+        return;
+    }
+
+    items[index].name = cleaned;
 
     Save(page);
     Refresh(page);
