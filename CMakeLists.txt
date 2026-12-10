@@ -1,12 +1,13 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(Dashboard VERSION 0.3.0 LANGUAGES CXX)
+project(Dashboard VERSION 0.4.0 LANGUAGES CXX RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_executable(Dashboard WIN32
+    resources/app.rc
     src/main.cpp
     src/ui/MainWindow.cpp
     src/ui/Sidebar.cpp

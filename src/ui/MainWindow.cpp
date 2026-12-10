@@ -15,6 +15,7 @@ namespace {
 
 constexpr wchar_t kWindowClass[] = L"DashboardMainWindow";
 constexpr wchar_t kWindowTitle[] = L"Dashboard";
+constexpr int kAppIconId = 101;
 
 constexpr int kHeaderHeight = 48;
 constexpr int kDeleteCheckboxId = 301;
@@ -37,6 +38,8 @@ bool MainWindow::RegisterClass(HINSTANCE instance)
     windowClass.hInstance = instance;
     windowClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     windowClass.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+    windowClass.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(kAppIconId));
+    windowClass.hIconSm = windowClass.hIcon;
     windowClass.lpszClassName = kWindowClass;
 
     return RegisterClassExW(&windowClass) != 0;
