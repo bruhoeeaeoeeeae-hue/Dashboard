@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <optional>
 #include <utility>
@@ -14,6 +15,9 @@ namespace {
 
 constexpr wchar_t kWindowClass[] = L"DashboardMainWindow";
 constexpr wchar_t kWindowTitle[] = L"Dashboard";
+
+constexpr int kHeaderHeight = 48;
+constexpr int kDeleteCheckboxId = 301;
 
 } // namespace
 
@@ -108,18 +112,47 @@ LRESULT MainWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPAR
         }
         shortcutsView_.OnAddRequested = [this] { AddShortcut(); };
         shortcutsView_.OnTileActivated = [this](std::size_t index) { OpenShortcut(index); };
+        shortcutsView_.OnTileMoved = [this](std::size_t from, std::size_t to) { MoveShortcut(from, to); };
+        shortcutsView_.OnDeleteRequested = [this](std::size_t index) { DeleteShortcut(index); };
 
         if (!placesView_.Create(window, instance_, true, L"No places yet. Click + to add a folder.")) {
             return -1;
         }
         placesView_.OnAddRequested = [this] { AddPlace(); };
         placesView_.OnTileActivated = [this](std::size_t index) { OpenPlace(index); };
+        placesView_.OnTileMoved = [this](std::size_t from, std::size_t to) { MovePlace(from, to); };
+        placesView_.OnDeleteRequested = [this](std::size_t index) { DeletePlace(index); };
+
+        deleteCheckbox_ = CreateWindowExW(
+            0,
+            L"BUTTON",
+            L"Delete mode",
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+            0,
+            0,
+            0,
+            0,
+            window,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(kDeleteCheckboxId)),
+            instance_,
+            nullptr);
+
+        if (deleteCheckbox_ == nullptr) {
+            return -1;
+        }
 
         RefreshShortcuts();
         RefreshPlaces();
         ShowPage(Sidebar::Page::Applications);
         return 0;
     }
+
+    case WM_COMMAND:
+        if (LOWORD(wParam) == kDeleteCheckboxId && HIWORD(wParam) == BN_CLICKED) {
+            deleteMode_ = IsDlgButtonChecked(window, kDeleteCheckboxId) == BST_CHECKED;
+            ApplyDeleteMode();
+        }
+        return 0;
 
     case WM_SIZE:
         Layout(LOWORD(lParam), HIWORD(lParam));
@@ -137,16 +170,20 @@ LRESULT MainWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPAR
 void MainWindow::Layout(int width, int height)
 {
     const int sidebarWidth = Sidebar::Width;
-    const int contentWidth = (width > sidebarWidth) ? width - sidebarWidth : 0;
+    const int contentWidth = std::max(0, width - sidebarWidth);
+    const int contentHeight = std::max(0, height - kHeaderHeight);
 
     if (sidebar_.Handle() != nullptr) {
         MoveWindow(sidebar_.Handle(), 0, 0, sidebarWidth, height, TRUE);
     }
+    if (deleteCheckbox_ != nullptr) {
+        MoveWindow(deleteCheckbox_, std::max(0, width - 176), 14, 150, 24, TRUE);
+    }
     if (shortcutsView_.Handle() != nullptr) {
-        MoveWindow(shortcutsView_.Handle(), sidebarWidth, 0, contentWidth, height, TRUE);
+        MoveWindow(shortcutsView_.Handle(), sidebarWidth, kHeaderHeight, contentWidth, contentHeight, TRUE);
     }
     if (placesView_.Handle() != nullptr) {
-        MoveWindow(placesView_.Handle(), sidebarWidth, 0, contentWidth, height, TRUE);
+        MoveWindow(placesView_.Handle(), sidebarWidth, kHeaderHeight, contentWidth, contentHeight, TRUE);
     }
 }
 
@@ -157,6 +194,12 @@ void MainWindow::ShowPage(Sidebar::Page page)
     ShowWindow(shortcutsView_.Handle(), showShortcuts ? SW_SHOW : SW_HIDE);
     ShowWindow(placesView_.Handle(), showShortcuts ? SW_HIDE : SW_SHOW);
     sidebar_.SetSelected(page);
+}
+
+void MainWindow::ApplyDeleteMode()
+{
+    shortcutsView_.SetDeleteMode(deleteMode_);
+    placesView_.SetDeleteMode(deleteMode_);
 }
 
 void MainWindow::AddShortcut()
@@ -204,6 +247,56 @@ void MainWindow::OpenPlace(std::size_t index)
     if (index < places_.size()) {
         ShortcutLauncher::OpenFolder(places_[index].target);
     }
+}
+
+void MainWindow::MoveShortcut(std::size_t from, std::size_t to)
+{
+    if (from >= shortcuts_.size() || to >= shortcuts_.size() || from == to) {
+        return;
+    }
+
+    const Shortcut moved = shortcuts_[from];
+    shortcuts_.erase(shortcuts_.begin() + static_cast<std::ptrdiff_t>(from));
+    shortcuts_.insert(shortcuts_.begin() + static_cast<std::ptrdiff_t>(to), moved);
+
+    shortcutStore_.Save(shortcuts_);
+    RefreshShortcuts();
+}
+
+void MainWindow::MovePlace(std::size_t from, std::size_t to)
+{
+    if (from >= places_.size() || to >= places_.size() || from == to) {
+        return;
+    }
+
+    const Shortcut moved = places_[from];
+    places_.erase(places_.begin() + static_cast<std::ptrdiff_t>(from));
+    places_.insert(places_.begin() + static_cast<std::ptrdiff_t>(to), moved);
+
+    placeStore_.Save(places_);
+    RefreshPlaces();
+}
+
+void MainWindow::DeleteShortcut(std::size_t index)
+{
+    if (index >= shortcuts_.size()) {
+        return;
+    }
+
+    shortcuts_.erase(shortcuts_.begin() + static_cast<std::ptrdiff_t>(index));
+    shortcutStore_.Save(shortcuts_);
+    RefreshShortcuts();
+}
+
+void MainWindow::DeletePlace(std::size_t index)
+{
+    if (index >= places_.size()) {
+        return;
+    }
+
+    places_.erase(places_.begin() + static_cast<std::ptrdiff_t>(index));
+    placeStore_.Save(places_);
+    RefreshPlaces();
 }
 
 void MainWindow::RefreshShortcuts()

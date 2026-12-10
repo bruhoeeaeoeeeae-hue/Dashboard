@@ -26,23 +26,31 @@ private:
 
     void Layout(int width, int height);
     void ShowPage(Sidebar::Page page);
+    void ApplyDeleteMode();
 
     void AddShortcut();
     void AddPlace();
     void OpenShortcut(std::size_t index);
     void OpenPlace(std::size_t index);
+    void MoveShortcut(std::size_t from, std::size_t to);
+    void MovePlace(std::size_t from, std::size_t to);
+    void DeleteShortcut(std::size_t index);
+    void DeletePlace(std::size_t index);
     void RefreshShortcuts();
     void RefreshPlaces();
 
     HINSTANCE instance_ = nullptr;
     HWND window_ = nullptr;
+    HWND deleteCheckbox_ = nullptr;
+    bool deleteMode_ = false;
+
+    ShortcutStore shortcutStore_;
+    ShortcutStore placeStore_;
 
     Sidebar sidebar_;
     TileGridView shortcutsView_;
     TileGridView placesView_;
 
-    ShortcutStore shortcutStore_;
-    ShortcutStore placeStore_;
     std::vector<Shortcut> shortcuts_;
     std::vector<Shortcut> places_;
 };
