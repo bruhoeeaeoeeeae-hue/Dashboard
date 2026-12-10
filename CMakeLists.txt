@@ -19,6 +19,7 @@ add_executable(Dashboard WIN32
     src/core/TextEncoding.cpp
     src/core/TextUtil.cpp
     src/shell/ShortcutLauncher.cpp
+    src/shell/TaskbarPins.cpp
     src/shell/AddShortcutDialog.cpp
     src/shell/FolderPicker.cpp
     src/shell/IconLoader.cpp

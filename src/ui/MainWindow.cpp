@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <utility>
 
 #include "core/AppPaths.h"
@@ -11,6 +12,7 @@
 #include "shell/FolderPicker.h"
 #include "shell/IconLoader.h"
 #include "shell/ShortcutLauncher.h"
+#include "shell/TaskbarPins.h"
 #include "ui/TextPrompt.h"
 
 namespace {
@@ -22,6 +24,7 @@ constexpr int kAppIconId = 101;
 constexpr int kHeaderHeight = 48;
 constexpr int kDeleteCheckboxId = 301;
 constexpr int kNewSectionButtonId = 302;
+constexpr int kImportButtonId = 303;
 
 } // namespace
 
@@ -157,6 +160,20 @@ LRESULT MainWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPAR
             DeleteSection(Sidebar::Page::Places, section);
         };
 
+        importButton_ = CreateWindowExW(
+            0,
+            L"BUTTON",
+            L"Import taskbar",
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+            0,
+            0,
+            0,
+            0,
+            window,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(kImportButtonId)),
+            instance_,
+            nullptr);
+
         newSectionButton_ = CreateWindowExW(
             0,
             L"BUTTON",
@@ -185,7 +202,7 @@ LRESULT MainWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPAR
             instance_,
             nullptr);
 
-        if (newSectionButton_ == nullptr || deleteCheckbox_ == nullptr) {
+        if (newSectionButton_ == nullptr || deleteCheckbox_ == nullptr || importButton_ == nullptr) {
             return -1;
         }
 
@@ -202,6 +219,8 @@ LRESULT MainWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPAR
             ApplyDeleteMode();
         } else if (id == kNewSectionButtonId && HIWORD(wParam) == BN_CLICKED) {
             AddSection(activePage_);
+        } else if (id == kImportButtonId && HIWORD(wParam) == BN_CLICKED) {
+            ImportTaskbar();
         }
         return 0;
     }
@@ -235,6 +254,9 @@ void MainWindow::Layout(int width, int height)
     }
     if (newSectionButton_ != nullptr) {
         MoveWindow(newSectionButton_, right - 150 - 12 - 110, 12, 110, 28, TRUE);
+    }
+    if (importButton_ != nullptr) {
+        MoveWindow(importButton_, right - 150 - 12 - 110 - 12 - 120, 12, 120, 28, TRUE);
     }
 
     if (shortcutsView_.Handle() != nullptr) {
@@ -463,6 +485,67 @@ void MainWindow::DeleteSection(Sidebar::Page page, std::size_t sectionIndex)
 
     Save(page);
     Refresh(page);
+}
+
+void MainWindow::ImportTaskbar()
+{
+    const std::vector<Shortcut> pins = TaskbarPins::Load();
+
+    if (pins.empty()) {
+        MessageBoxW(
+            window_,
+            L"No pinned shortcuts were found on the taskbar.",
+            L"Import taskbar",
+            MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+
+    const std::wstring question = L"Add " + std::to_wstring(pins.size()) + L" taskbar shortcuts to General?";
+    if (MessageBoxW(window_, question.c_str(), L"Import taskbar", MB_YESNO | MB_ICONQUESTION) != IDYES) {
+        return;
+    }
+
+    std::vector<Section>& sections = shortcutSections_;
+    auto general = std::find_if(
+        sections.begin(),
+        sections.end(),
+        [](const Section& section) { return section.name == L"General"; });
+
+    if (general == sections.end()) {
+        sections.push_back(Section{L"General", {}});
+        general = sections.end() - 1;
+    }
+
+    std::size_t added = 0;
+    for (const Shortcut& pin : pins) {
+        const bool exists = std::any_of(
+            general->items.begin(),
+            general->items.end(),
+            [&pin](const Shortcut& item) { return item.target == pin.target; });
+
+        if (exists) {
+            continue;
+        }
+
+        general->items.push_back(pin);
+        ++added;
+    }
+
+    if (added == 0) {
+        MessageBoxW(
+            window_,
+            L"All taskbar shortcuts are already in General.",
+            L"Import taskbar",
+            MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+
+    Save(Sidebar::Page::Applications);
+    Refresh(Sidebar::Page::Applications);
+    ShowPage(Sidebar::Page::Applications);
+
+    const std::wstring message = L"Added " + std::to_wstring(added) + L" shortcuts to General.";
+    MessageBoxW(window_, message.c_str(), L"Import taskbar", MB_OK | MB_ICONINFORMATION);
 }
 
 void MainWindow::AddSection(Sidebar::Page page)
