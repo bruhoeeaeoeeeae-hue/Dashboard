@@ -4,8 +4,8 @@
 #include <sstream>
 #include <string>
 #include <system_error>
+#include <utility>
 
-#include "AppPaths.h"
 #include "TextEncoding.h"
 
 namespace {
@@ -15,16 +15,20 @@ constexpr char kSeparator = '\t';
 
 } // namespace
 
+ShortcutStore::ShortcutStore(std::filesystem::path file)
+    : file_(std::move(file))
+{
+}
+
 std::vector<Shortcut> ShortcutStore::Load() const
 {
     std::vector<Shortcut> shortcuts;
 
-    const std::filesystem::path path = AppPaths::ShortcutFile();
-    if (path.empty()) {
+    if (file_.empty()) {
         return shortcuts;
     }
 
-    std::ifstream file(path, std::ios::binary);
+    std::ifstream file(file_, std::ios::binary);
     if (!file) {
         return shortcuts;
     }
@@ -68,8 +72,7 @@ std::vector<Shortcut> ShortcutStore::Load() const
 
 bool ShortcutStore::Save(const std::vector<Shortcut>& shortcuts) const
 {
-    const std::filesystem::path path = AppPaths::ShortcutFile();
-    if (path.empty()) {
+    if (file_.empty()) {
         return false;
     }
 
@@ -83,7 +86,7 @@ bool ShortcutStore::Save(const std::vector<Shortcut>& shortcuts) const
         content += "\r\n";
     }
 
-    std::filesystem::path temporary = path;
+    std::filesystem::path temporary = file_;
     temporary += L".tmp";
 
     {
@@ -99,11 +102,11 @@ bool ShortcutStore::Save(const std::vector<Shortcut>& shortcuts) const
     }
 
     std::error_code error;
-    std::filesystem::rename(temporary, path, error);
+    std::filesystem::rename(temporary, file_, error);
     if (error) {
-        std::filesystem::remove(path, error);
+        std::filesystem::remove(file_, error);
         error.clear();
-        std::filesystem::rename(temporary, path, error);
+        std::filesystem::rename(temporary, file_, error);
     }
 
     return !error;

@@ -44,3 +44,13 @@ std::filesystem::path AppPaths::ShortcutFile()
 
     return directory / L"shortcuts.txt";
 }
+
+std::filesystem::path AppPaths::PlaceFile()
+{
+    const std::filesystem::path directory = DataDirectory();
+    if (directory.empty()) {
+        return {};
+    }
+
+    return directory / L"places.txt";
+}

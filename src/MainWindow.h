@@ -2,13 +2,15 @@
 
 #include <windows.h>
 
+#include <cstddef>
 #include <vector>
 
 #include "Shortcut.h"
-#include "ShortcutListView.h"
 #include "ShortcutStore.h"
+#include "Sidebar.h"
+#include "TileGridView.h"
 
-// The top-level window. It holds the shortcut data and connects the parts.
+// The top-level window. It holds the data, the sidebar and the two pages.
 class MainWindow {
 public:
     explicit MainWindow(HINSTANCE instance);
@@ -22,13 +24,25 @@ private:
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
     LRESULT HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 
+    void Layout(int width, int height);
+    void ShowPage(Sidebar::Page page);
+
     void AddShortcut();
+    void AddPlace();
     void OpenShortcut(std::size_t index);
-    void RefreshList();
+    void OpenPlace(std::size_t index);
+    void RefreshShortcuts();
+    void RefreshPlaces();
 
     HINSTANCE instance_ = nullptr;
     HWND window_ = nullptr;
-    ShortcutStore store_;
-    ShortcutListView listView_;
+
+    Sidebar sidebar_;
+    TileGridView shortcutsView_;
+    TileGridView placesView_;
+
+    ShortcutStore shortcutStore_;
+    ShortcutStore placeStore_;
     std::vector<Shortcut> shortcuts_;
+    std::vector<Shortcut> places_;
 };

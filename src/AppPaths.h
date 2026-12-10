@@ -8,6 +8,9 @@ public:
     // %APPDATA%\Dashboard. Makes the folder if it is missing.
     static std::filesystem::path DataDirectory();
 
-    // The file that holds the saved shortcuts.
+    // The file that holds the app shortcuts.
     static std::filesystem::path ShortcutFile();
+
+    // The file that holds the folder shortcuts.
+    static std::filesystem::path PlaceFile();
 };

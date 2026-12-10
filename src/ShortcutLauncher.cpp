@@ -95,3 +95,15 @@ bool ShortcutLauncher::Launch(const Shortcut& shortcut)
 
     return LaunchWithShell(shortcut.target);
 }
+
+bool ShortcutLauncher::OpenFolder(const std::wstring& path)
+{
+    if (path.empty()) {
+        return false;
+    }
+
+    const HINSTANCE result = ShellExecuteW(
+        nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+
+    return reinterpret_cast<INT_PTR>(result) > 32;
+}

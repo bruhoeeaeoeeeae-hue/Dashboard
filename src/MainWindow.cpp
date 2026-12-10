@@ -1,8 +1,13 @@
 #include "MainWindow.h"
 
+#include <filesystem>
 #include <optional>
+#include <utility>
 
 #include "AddShortcutDialog.h"
+#include "AppPaths.h"
+#include "FolderPicker.h"
+#include "IconLoader.h"
 #include "ShortcutLauncher.h"
 
 namespace {
@@ -14,6 +19,8 @@ constexpr wchar_t kWindowTitle[] = L"Dashboard";
 
 MainWindow::MainWindow(HINSTANCE instance)
     : instance_(instance)
+    , shortcutStore_(AppPaths::ShortcutFile())
+    , placeStore_(AppPaths::PlaceFile())
 {
 }
 
@@ -88,23 +95,34 @@ LRESULT MainWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPAR
 {
     switch (message) {
     case WM_CREATE: {
-        shortcuts_ = store_.Load();
+        shortcuts_ = shortcutStore_.Load();
+        places_ = placeStore_.Load();
 
-        if (!listView_.Create(window, instance_)) {
+        if (!sidebar_.Create(window, instance_)) {
             return -1;
         }
+        sidebar_.OnPageSelected = [this](Sidebar::Page page) { ShowPage(page); };
 
-        listView_.OnAddRequested = [this] { AddShortcut(); };
-        listView_.OnShortcutActivated = [this](std::size_t index) { OpenShortcut(index); };
+        if (!shortcutsView_.Create(window, instance_, false, L"No shortcuts yet. Click + to add one.")) {
+            return -1;
+        }
+        shortcutsView_.OnAddRequested = [this] { AddShortcut(); };
+        shortcutsView_.OnTileActivated = [this](std::size_t index) { OpenShortcut(index); };
 
-        RefreshList();
+        if (!placesView_.Create(window, instance_, true, L"No places yet. Click + to add a folder.")) {
+            return -1;
+        }
+        placesView_.OnAddRequested = [this] { AddPlace(); };
+        placesView_.OnTileActivated = [this](std::size_t index) { OpenPlace(index); };
+
+        RefreshShortcuts();
+        RefreshPlaces();
+        ShowPage(Sidebar::Page::Applications);
         return 0;
     }
 
     case WM_SIZE:
-        if (listView_.Handle() != nullptr) {
-            MoveWindow(listView_.Handle(), 0, 0, LOWORD(lParam), HIWORD(lParam), TRUE);
-        }
+        Layout(LOWORD(lParam), HIWORD(lParam));
         return 0;
 
     case WM_DESTROY:
@@ -116,6 +134,31 @@ LRESULT MainWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPAR
     }
 }
 
+void MainWindow::Layout(int width, int height)
+{
+    const int sidebarWidth = Sidebar::Width;
+    const int contentWidth = (width > sidebarWidth) ? width - sidebarWidth : 0;
+
+    if (sidebar_.Handle() != nullptr) {
+        MoveWindow(sidebar_.Handle(), 0, 0, sidebarWidth, height, TRUE);
+    }
+    if (shortcutsView_.Handle() != nullptr) {
+        MoveWindow(shortcutsView_.Handle(), sidebarWidth, 0, contentWidth, height, TRUE);
+    }
+    if (placesView_.Handle() != nullptr) {
+        MoveWindow(placesView_.Handle(), sidebarWidth, 0, contentWidth, height, TRUE);
+    }
+}
+
+void MainWindow::ShowPage(Sidebar::Page page)
+{
+    const bool showShortcuts = page == Sidebar::Page::Applications;
+
+    ShowWindow(shortcutsView_.Handle(), showShortcuts ? SW_SHOW : SW_HIDE);
+    ShowWindow(placesView_.Handle(), showShortcuts ? SW_HIDE : SW_SHOW);
+    sidebar_.SetSelected(page);
+}
+
 void MainWindow::AddShortcut()
 {
     const std::optional<Shortcut> shortcut = AddShortcutDialog::Show(window_);
@@ -124,8 +167,29 @@ void MainWindow::AddShortcut()
     }
 
     shortcuts_.push_back(*shortcut);
-    store_.Save(shortcuts_);
-    RefreshList();
+    shortcutStore_.Save(shortcuts_);
+    RefreshShortcuts();
+}
+
+void MainWindow::AddPlace()
+{
+    const std::optional<std::wstring> folder = FolderPicker::Show(window_);
+    if (!folder.has_value()) {
+        return;
+    }
+
+    const std::filesystem::path path(*folder);
+
+    Shortcut place;
+    place.name = path.filename().wstring();
+    if (place.name.empty()) {
+        place.name = path.wstring();
+    }
+    place.target = *folder;
+
+    places_.push_back(place);
+    placeStore_.Save(places_);
+    RefreshPlaces();
 }
 
 void MainWindow::OpenShortcut(std::size_t index)
@@ -135,7 +199,39 @@ void MainWindow::OpenShortcut(std::size_t index)
     }
 }
 
-void MainWindow::RefreshList()
+void MainWindow::OpenPlace(std::size_t index)
 {
-    listView_.SetItems(shortcuts_);
+    if (index < places_.size()) {
+        ShortcutLauncher::OpenFolder(places_[index].target);
+    }
+}
+
+void MainWindow::RefreshShortcuts()
+{
+    std::vector<Tile> tiles;
+    tiles.reserve(shortcuts_.size());
+
+    for (const Shortcut& shortcut : shortcuts_) {
+        Tile tile;
+        tile.label = shortcut.name;
+        tile.icon = IconLoader::Load(shortcut.target);
+        tiles.push_back(std::move(tile));
+    }
+
+    shortcutsView_.SetTiles(std::move(tiles));
+}
+
+void MainWindow::RefreshPlaces()
+{
+    std::vector<Tile> tiles;
+    tiles.reserve(places_.size());
+
+    for (const Shortcut& place : places_) {
+        Tile tile;
+        tile.label = place.name;
+        tile.folderGlyph = true;
+        tiles.push_back(std::move(tile));
+    }
+
+    placesView_.SetTiles(std::move(tiles));
 }
