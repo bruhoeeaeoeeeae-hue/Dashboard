@@ -27,10 +27,11 @@ constexpr int kPencilSize = 14;
 constexpr int kPencilGap = 8;
 constexpr int kDragThreshold = 5;
 
-constexpr COLORREF kTileFill = RGB(0xF7, 0xF7, 0xF7);
-constexpr COLORREF kTileFillHover = RGB(0xEE, 0xEE, 0xEE);
-constexpr COLORREF kTileFillPressed = RGB(0xE0, 0xE0, 0xE0);
-constexpr COLORREF kTileBorder = RGB(0xD2, 0xD2, 0xD2);
+constexpr COLORREF kSectionPanel = RGB(0xEF, 0xF3, 0xF9);
+constexpr COLORREF kTileFill = RGB(0xFF, 0xFF, 0xFF);
+constexpr COLORREF kTileFillHover = RGB(0xF7, 0xF9, 0xFC);
+constexpr COLORREF kTileFillPressed = RGB(0xE4, 0xEA, 0xF2);
+constexpr COLORREF kTileBorder = RGB(0xD8, 0xDF, 0xEA);
 constexpr COLORREF kTileBorderHover = RGB(0x9A, 0x9A, 0x9A);
 constexpr COLORREF kDeleteBorder = RGB(0xD0, 0x4A, 0x4A);
 constexpr COLORREF kDeleteMark = RGB(0xC0, 0x30, 0x30);
@@ -61,6 +62,17 @@ void DrawBox(HDC device, const RECT& box, bool hovered, bool pressed, bool delet
     SelectObject(device, oldBrush);
     SelectObject(device, oldPen);
     DeleteObject(border);
+}
+
+void FillPanel(HDC device, const RECT& box, COLORREF color)
+{
+    HBRUSH brush = CreateSolidBrush(color);
+    HGDIOBJ oldBrush = SelectObject(device, brush);
+    HGDIOBJ oldPen = SelectObject(device, GetStockObject(NULL_PEN));
+    RoundRect(device, box.left, box.top, box.right, box.bottom, 14, 14);
+    SelectObject(device, oldPen);
+    SelectObject(device, oldBrush);
+    DeleteObject(brush);
 }
 
 void DrawCross(HDC device, int left, int top, int size)
@@ -447,9 +459,17 @@ void SectionsView::Paint(HDC target)
 
 void SectionsView::DrawSection(HDC device, std::size_t sectionIndex)
 {
+    const SectionLayout& layout = layouts_[sectionIndex];
+
+    RECT panel{
+        kMargin - 8,
+        layout.headerTop - scrollY_ - 8,
+        std::max(kMargin, clientWidth_ - 8),
+        layout.rowsTop - scrollY_ + layout.rows * (TileHeight() + kGap) - kGap + 8};
+    FillPanel(device, panel, kSectionPanel);
+
     DrawHeader(device, sectionIndex);
 
-    const SectionLayout& layout = layouts_[sectionIndex];
     const SectionTiles& section = sections_[sectionIndex];
 
     for (int index = 0; index < layout.itemCount; ++index) {
@@ -637,6 +657,27 @@ void SectionsView::DrawGhost(HDC device)
     DrawGlyph(device, section.tiles[static_cast<std::size_t>(dragIndex_)], box.left + 6, box.top + 6, 32);
 }
 
+int SectionsView::PanelAt(int x, int y) const
+{
+    const int left = kMargin - 8;
+    const int right = std::max(kMargin, clientWidth_ - 8);
+    if (x < left || x > right) {
+        return -1;
+    }
+
+    for (std::size_t index = 0; index < layouts_.size(); ++index) {
+        const SectionLayout& layout = layouts_[index];
+        const int top = layout.headerTop - scrollY_ - 8;
+        const int bottom = layout.rowsTop - scrollY_ + layout.rows * (TileHeight() + kGap) - kGap + 8;
+
+        if (y >= top && y <= bottom) {
+            return static_cast<int>(index);
+        }
+    }
+
+    return -1;
+}
+
 int SectionsView::SectionSlotAt(int y) const
 {
     const int count = static_cast<int>(layouts_.size());
@@ -673,9 +714,9 @@ void SectionsView::DrawSectionMarker(HDC device)
 
     if (sectionDropSlot_ >= count) {
         const SectionLayout& last = layouts_.back();
-        y = last.rowsTop - scrollY_ + last.rows * (TileHeight() + kGap) - kGap + 8;
+        y = last.rowsTop - scrollY_ + last.rows * (TileHeight() + kGap) - kGap + 10;
     } else {
-        y = layouts_[static_cast<std::size_t>(sectionDropSlot_)].headerTop - scrollY_ - 8;
+        y = layouts_[static_cast<std::size_t>(sectionDropSlot_)].headerTop - scrollY_ - 10;
     }
 
     RECT marker{kMargin, y - 1, std::max(kMargin, clientWidth_ - kMargin), y + 2};
@@ -808,6 +849,13 @@ void SectionsView::OnLeftButtonDown(int x, int y)
             const TileRef hit = HitTest(x, y);
             pressedSection_ = hit.section;
             pressedIndex_ = hit.index;
+
+            if (pressedSection_ < 0 && !deleteMode_) {
+                const int panel = PanelAt(x, y);
+                if (panel >= 0) {
+                    pressedHeader_ = panel;
+                }
+            }
         }
     }
 

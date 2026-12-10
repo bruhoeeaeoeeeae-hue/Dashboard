@@ -88,6 +88,7 @@ private:
     int HeaderAt(int x, int y) const;
     int SectionAt(int y) const;
     int SectionSlotAt(int y) const;
+    int PanelAt(int x, int y) const;
     int SlotAt(int section, int x, int y) const;
     int ContentHeight() const;
     void UpdateScrollBar();
