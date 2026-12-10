@@ -35,6 +35,7 @@ private:
     HWND window_ = nullptr;
     HWND addButton_ = nullptr;
     std::vector<HWND> tiles_;
+    std::vector<HICON> icons_;
     std::size_t itemCount_ = 0;
     int clientWidth_ = 0;
     int clientHeight_ = 0;

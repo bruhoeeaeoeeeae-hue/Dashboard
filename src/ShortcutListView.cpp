@@ -5,16 +5,18 @@
 #include <algorithm>
 #include <utility>
 
+#include "IconLoader.h"
+
 namespace {
 
 constexpr wchar_t kWindowClass[] = L"DashboardShortcutList";
 constexpr wchar_t kEmptyText[] = L"No shortcuts yet. Click + to add one.";
 
-constexpr int kTileWidth = 150;
-constexpr int kTileHeight = 96;
+constexpr int kTileWidth = 72;
+constexpr int kTileHeight = 72;
 constexpr int kGap = 12;
 constexpr int kMargin = 16;
-constexpr int kAddButtonWidth = 64;
+constexpr int kAddButtonWidth = 72;
 
 constexpr int kAddButtonId = 1;
 constexpr int kFirstTileId = 100;
@@ -97,13 +99,20 @@ void ShortcutListView::RebuildTiles(const std::vector<Shortcut>& shortcuts)
     }
     tiles_.clear();
 
+    for (HICON icon : icons_) {
+        if (icon != nullptr) {
+            DestroyIcon(icon);
+        }
+    }
+    icons_.clear();
+
     for (std::size_t index = 0; index < shortcuts.size(); ++index) {
         const int id = kFirstTileId + static_cast<int>(index);
         HWND tile = CreateWindowExW(
             0,
             L"BUTTON",
-            shortcuts[index].name.c_str(),
-            WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+            nullptr,
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_ICON | BS_PUSHBUTTON,
             0,
             0,
             0,
@@ -113,9 +122,17 @@ void ShortcutListView::RebuildTiles(const std::vector<Shortcut>& shortcuts)
             instance_,
             nullptr);
 
-        if (tile != nullptr) {
-            tiles_.push_back(tile);
+        if (tile == nullptr) {
+            continue;
         }
+
+        HICON icon = IconLoader::Load(shortcuts[index].target);
+        if (icon != nullptr) {
+            SendMessageW(tile, BM_SETIMAGE, IMAGE_ICON, reinterpret_cast<LPARAM>(icon));
+        }
+
+        tiles_.push_back(tile);
+        icons_.push_back(icon);
     }
 }
 

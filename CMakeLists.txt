@@ -15,6 +15,7 @@ add_executable(Dashboard WIN32
     src/AddShortcutDialog.cpp
     src/AppPaths.cpp
     src/TextEncoding.cpp
+    src/IconLoader.cpp
 )
 
 target_compile_definitions(Dashboard PRIVATE
