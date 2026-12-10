@@ -32,6 +32,7 @@ public:
     std::function<void(std::size_t, std::size_t)> OnItemDelete;
     std::function<void(std::size_t, std::size_t, std::size_t, std::size_t)> OnItemMoved;
     std::function<void(std::size_t)> OnRenameSection;
+    std::function<void(std::size_t)> OnDeleteSection;
 
     bool Create(HWND parent, HINSTANCE instance, bool showLabels);
     HWND Handle() const { return window_; }
@@ -81,6 +82,7 @@ private:
     RECT PencilRect(const SectionLayout& layout) const;
     TileRef HitTest(int x, int y) const;
     int PencilAt(int x, int y) const;
+    int HeaderAt(int x, int y) const;
     int SectionAt(int y) const;
     int SlotAt(int section, int x, int y) const;
     int ContentHeight() const;
@@ -108,6 +110,7 @@ private:
     int pressedSection_ = -1;
     int pressedIndex_ = -1;
     int pressedPencil_ = -1;
+    int pressedHeader_ = -1;
     POINT pressPoint_{0, 0};
 
     bool dragging_ = false;

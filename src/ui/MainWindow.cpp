@@ -131,6 +131,9 @@ LRESULT MainWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPAR
         shortcutsView_.OnRenameSection = [this](std::size_t section) {
             RenameSection(Sidebar::Page::Applications, section);
         };
+        shortcutsView_.OnDeleteSection = [this](std::size_t section) {
+            DeleteSection(Sidebar::Page::Applications, section);
+        };
 
         if (!placesView_.Create(window, instance_, true)) {
             return -1;
@@ -149,6 +152,9 @@ LRESULT MainWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPAR
         };
         placesView_.OnRenameSection = [this](std::size_t section) {
             RenameSection(Sidebar::Page::Places, section);
+        };
+        placesView_.OnDeleteSection = [this](std::size_t section) {
+            DeleteSection(Sidebar::Page::Places, section);
         };
 
         newSectionButton_ = CreateWindowExW(
@@ -441,6 +447,19 @@ void MainWindow::RenameSection(Sidebar::Page page, std::size_t sectionIndex)
     }
 
     sections[sectionIndex].name = cleaned;
+
+    Save(page);
+    Refresh(page);
+}
+
+void MainWindow::DeleteSection(Sidebar::Page page, std::size_t sectionIndex)
+{
+    std::vector<Section>& sections = Sections(page);
+    if (sections.size() <= 1 || sectionIndex >= sections.size()) {
+        return;
+    }
+
+    sections.erase(sections.begin() + static_cast<std::ptrdiff_t>(sectionIndex));
 
     Save(page);
     Refresh(page);

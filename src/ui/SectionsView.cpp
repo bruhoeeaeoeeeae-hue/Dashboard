@@ -63,12 +63,8 @@ void DrawBox(HDC device, const RECT& box, bool hovered, bool pressed, bool delet
     DeleteObject(border);
 }
 
-void DrawDeleteBadge(HDC device, const RECT& box)
+void DrawCross(HDC device, int left, int top, int size)
 {
-    const int size = 9;
-    const int left = box.right - 9 - size;
-    const int top = box.top + 9;
-
     HPEN pen = CreatePen(PS_SOLID, 2, kDeleteMark);
     HGDIOBJ oldPen = SelectObject(device, pen);
 
@@ -79,6 +75,12 @@ void DrawDeleteBadge(HDC device, const RECT& box)
 
     SelectObject(device, oldPen);
     DeleteObject(pen);
+}
+
+void DrawDeleteBadge(HDC device, const RECT& box)
+{
+    const int size = 9;
+    DrawCross(device, box.right - 9 - size, box.top + 9, size);
 }
 
 void DrawPlus(HDC device, const RECT& box)
@@ -319,6 +321,18 @@ int SectionsView::PencilAt(int x, int y) const
     return -1;
 }
 
+int SectionsView::HeaderAt(int x, int y) const
+{
+    for (std::size_t section = 0; section < layouts_.size(); ++section) {
+        const RECT box = HeaderRect(layouts_[section]);
+        if (x >= box.left && x < box.right && y >= box.top && y < box.bottom) {
+            return static_cast<int>(section);
+        }
+    }
+
+    return -1;
+}
+
 int SectionsView::SectionAt(int y) const
 {
     if (layouts_.empty()) {
@@ -456,9 +470,10 @@ void SectionsView::DrawHeader(HDC device, std::size_t sectionIndex)
 {
     const SectionLayout& layout = layouts_[sectionIndex];
     RECT header = HeaderRect(layout);
+    const bool deletable = deleteMode_ && sections_.size() > 1;
 
     SetBkMode(device, TRANSPARENT);
-    SetTextColor(device, kHeaderColor);
+    SetTextColor(device, deletable ? kDeleteMark : kHeaderColor);
 
     HGDIOBJ oldFont = SelectObject(
         device,
@@ -480,6 +495,17 @@ void SectionsView::DrawHeader(HDC device, std::size_t sectionIndex)
         device,
         pencil,
         hoverPencil_ == static_cast<int>(sectionIndex) ? kPencilColorHover : kPencilColor);
+
+    if (deletable) {
+        const int size = 9;
+        int left = layout.pencilLeft + kPencilSize + 10;
+        if (left + size > clientWidth_ - kMargin) {
+            left = clientWidth_ - kMargin - size;
+        }
+
+        const int top = layout.headerTop - scrollY_ + (kHeaderHeight - size) / 2;
+        DrawCross(device, left, top, size);
+    }
 }
 
 void SectionsView::DrawTile(HDC device, const SectionTile& tile, const RECT& box, bool hovered, bool pressed)
@@ -662,9 +688,15 @@ void SectionsView::OnLeftButtonDown(int x, int y)
         pressedSection_ = -1;
         pressedIndex_ = -1;
     } else {
-        const TileRef hit = HitTest(x, y);
-        pressedSection_ = hit.section;
-        pressedIndex_ = hit.index;
+        pressedHeader_ = HeaderAt(x, y);
+        if (pressedHeader_ >= 0) {
+            pressedSection_ = -1;
+            pressedIndex_ = -1;
+        } else {
+            const TileRef hit = HitTest(x, y);
+            pressedSection_ = hit.section;
+            pressedIndex_ = hit.index;
+        }
     }
 
     SetCapture(window_);
@@ -682,10 +714,13 @@ void SectionsView::OnLeftButtonUp(int x, int y)
     const int pressedSection = pressedSection_;
     const int pressedIndex = pressedIndex_;
     const int pressedPencil = pressedPencil_;
+    const int pressedHeader = pressedHeader_;
 
     const TileRef hit = HitTest(x, y);
     const int pencil = PencilAt(x, y);
+    const int header = HeaderAt(x, y);
     const bool deleting = deleteMode_;
+    const bool canDeleteSection = sections_.size() > 1;
 
     CancelInteraction();
 
@@ -707,6 +742,13 @@ void SectionsView::OnLeftButtonUp(int x, int y)
     if (pressedPencil >= 0 && pencil == pressedPencil) {
         if (OnRenameSection) {
             OnRenameSection(static_cast<std::size_t>(pressedPencil));
+        }
+        return;
+    }
+
+    if (deleting && canDeleteSection && pressedHeader >= 0 && header == pressedHeader) {
+        if (OnDeleteSection) {
+            OnDeleteSection(static_cast<std::size_t>(pressedHeader));
         }
         return;
     }
@@ -747,6 +789,7 @@ void SectionsView::CancelInteraction()
     pressedSection_ = -1;
     pressedIndex_ = -1;
     pressedPencil_ = -1;
+    pressedHeader_ = -1;
     dragging_ = false;
     dragSection_ = -1;
     dragIndex_ = -1;
@@ -821,6 +864,7 @@ LRESULT SectionsView::HandleMessage(HWND window, UINT message, WPARAM wParam, LP
             pressedSection_ = -1;
             pressedIndex_ = -1;
             pressedPencil_ = -1;
+            pressedHeader_ = -1;
             dragging_ = false;
             dragSection_ = -1;
             dragIndex_ = -1;

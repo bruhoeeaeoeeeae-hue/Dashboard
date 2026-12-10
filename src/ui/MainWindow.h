@@ -38,6 +38,7 @@ private:
         std::size_t toSection,
         std::size_t toIndex);
     void RenameSection(Sidebar::Page page, std::size_t sectionIndex);
+    void DeleteSection(Sidebar::Page page, std::size_t sectionIndex);
     void AddSection(Sidebar::Page page);
 
     std::vector<Section>& Sections(Sidebar::Page page);
