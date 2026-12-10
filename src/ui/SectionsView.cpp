@@ -42,7 +42,7 @@ constexpr COLORREF kHeaderColor = RGB(0x33, 0x33, 0x33);
 constexpr COLORREF kPencilColor = RGB(0xA8, 0xA8, 0xA8);
 constexpr COLORREF kPencilColorHover = RGB(0x44, 0x44, 0x44);
 
-void DrawBox(HDC device, const RECT& box, bool hovered, bool pressed, bool deleting)
+void DrawBox(HDC device, const RECT& box, bool hovered, bool pressed, bool deleting, bool renaming)
 {
     const COLORREF fill = pressed ? kTileFillPressed : (hovered ? kTileFillHover : kTileFill);
 
@@ -53,6 +53,8 @@ void DrawBox(HDC device, const RECT& box, bool hovered, bool pressed, bool delet
     COLORREF borderColor = hovered ? kTileBorderHover : kTileBorder;
     if (deleting) {
         borderColor = kDeleteBorder;
+    } else if (renaming) {
+        borderColor = kDropMark;
     }
 
     HPEN border = CreatePen(PS_SOLID, 1, borderColor);
@@ -207,6 +209,16 @@ void SectionsView::SetDeleteMode(bool enabled)
     }
 
     deleteMode_ = enabled;
+    InvalidateRect(window_, nullptr, TRUE);
+}
+
+void SectionsView::SetRenameMode(bool enabled)
+{
+    if (renameMode_ == enabled) {
+        return;
+    }
+
+    renameMode_ = enabled;
     InvalidateRect(window_, nullptr, TRUE);
 }
 
@@ -535,7 +547,7 @@ void SectionsView::DrawHeader(HDC device, std::size_t sectionIndex)
 
 void SectionsView::DrawTile(HDC device, const SectionTile& tile, const RECT& box, bool hovered, bool pressed)
 {
-    DrawBox(device, box, hovered, pressed, deleteMode_);
+    DrawBox(device, box, hovered, pressed, deleteMode_, renameMode_);
     if (deleteMode_) {
         DrawDeleteBadge(device, box);
     }
@@ -565,7 +577,7 @@ void SectionsView::DrawTile(HDC device, const SectionTile& tile, const RECT& box
 
 void SectionsView::DrawAddTile(HDC device, const RECT& box, bool hovered, bool pressed)
 {
-    DrawBox(device, box, hovered, pressed, false);
+    DrawBox(device, box, hovered, pressed, false, false);
     DrawPlus(device, box);
 }
 
@@ -883,6 +895,7 @@ void SectionsView::OnLeftButtonUp(int x, int y)
     const int pencil = PencilAt(x, y);
     const int header = HeaderAt(x, y);
     const bool deleting = deleteMode_;
+    const bool renaming = renameMode_ && !deleteMode_;
     const bool canDeleteSection = sections_.size() > 1;
 
     CancelInteraction();
@@ -944,6 +957,12 @@ void SectionsView::OnLeftButtonUp(int x, int y)
     if (deleting) {
         if (OnItemDelete) {
             OnItemDelete(
+                static_cast<std::size_t>(pressedSection),
+                static_cast<std::size_t>(pressedIndex));
+        }
+    } else if (renaming) {
+        if (OnItemRenamed) {
+            OnItemRenamed(
                 static_cast<std::size_t>(pressedSection),
                 static_cast<std::size_t>(pressedIndex));
         }
