@@ -39,7 +39,9 @@ private:
         std::size_t toIndex);
     void RenameSection(Sidebar::Page page, std::size_t sectionIndex);
     void DeleteSection(Sidebar::Page page, std::size_t sectionIndex);
+    void MoveSection(Sidebar::Page page, std::size_t fromSection, std::size_t toSlot);
     void AddSection(Sidebar::Page page);
+    void ImportTaskbar();
 
     std::vector<Section>& Sections(Sidebar::Page page);
     SectionStore& Store(Sidebar::Page page);
@@ -51,6 +53,7 @@ private:
     HWND window_ = nullptr;
     HWND deleteCheckbox_ = nullptr;
     HWND newSectionButton_ = nullptr;
+    HWND importButton_ = nullptr;
     bool deleteMode_ = false;
     Sidebar::Page activePage_ = Sidebar::Page::Applications;
 

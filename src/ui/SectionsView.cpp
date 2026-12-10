@@ -27,10 +27,11 @@ constexpr int kPencilSize = 14;
 constexpr int kPencilGap = 8;
 constexpr int kDragThreshold = 5;
 
-constexpr COLORREF kTileFill = RGB(0xF7, 0xF7, 0xF7);
-constexpr COLORREF kTileFillHover = RGB(0xEE, 0xEE, 0xEE);
-constexpr COLORREF kTileFillPressed = RGB(0xE0, 0xE0, 0xE0);
-constexpr COLORREF kTileBorder = RGB(0xD2, 0xD2, 0xD2);
+constexpr COLORREF kSectionPanel = RGB(0xEF, 0xF3, 0xF9);
+constexpr COLORREF kTileFill = RGB(0xFF, 0xFF, 0xFF);
+constexpr COLORREF kTileFillHover = RGB(0xF7, 0xF9, 0xFC);
+constexpr COLORREF kTileFillPressed = RGB(0xE4, 0xEA, 0xF2);
+constexpr COLORREF kTileBorder = RGB(0xD8, 0xDF, 0xEA);
 constexpr COLORREF kTileBorderHover = RGB(0x9A, 0x9A, 0x9A);
 constexpr COLORREF kDeleteBorder = RGB(0xD0, 0x4A, 0x4A);
 constexpr COLORREF kDeleteMark = RGB(0xC0, 0x30, 0x30);
@@ -61,6 +62,17 @@ void DrawBox(HDC device, const RECT& box, bool hovered, bool pressed, bool delet
     SelectObject(device, oldBrush);
     SelectObject(device, oldPen);
     DeleteObject(border);
+}
+
+void FillPanel(HDC device, const RECT& box, COLORREF color)
+{
+    HBRUSH brush = CreateSolidBrush(color);
+    HGDIOBJ oldBrush = SelectObject(device, brush);
+    HGDIOBJ oldPen = SelectObject(device, GetStockObject(NULL_PEN));
+    RoundRect(device, box.left, box.top, box.right, box.bottom, 14, 14);
+    SelectObject(device, oldPen);
+    SelectObject(device, oldBrush);
+    DeleteObject(brush);
 }
 
 void DrawCross(HDC device, int left, int top, int size)
@@ -428,6 +440,11 @@ void SectionsView::Paint(HDC target)
         DrawSection(buffer, section);
     }
 
+    if (sectionDragging_) {
+        DrawSectionMarker(buffer);
+        DrawSectionGhost(buffer);
+    }
+
     if (dragging_) {
         DrawDropMarker(buffer);
         DrawGhost(buffer);
@@ -442,9 +459,17 @@ void SectionsView::Paint(HDC target)
 
 void SectionsView::DrawSection(HDC device, std::size_t sectionIndex)
 {
+    const SectionLayout& layout = layouts_[sectionIndex];
+
+    RECT panel{
+        kMargin - 8,
+        layout.headerTop - scrollY_ - 8,
+        std::max(kMargin, clientWidth_ - 8),
+        layout.rowsTop - scrollY_ + layout.rows * (TileHeight() + kGap) - kGap + 8};
+    FillPanel(device, panel, kSectionPanel);
+
     DrawHeader(device, sectionIndex);
 
-    const SectionLayout& layout = layouts_[sectionIndex];
     const SectionTiles& section = sections_[sectionIndex];
 
     for (int index = 0; index < layout.itemCount; ++index) {
@@ -632,6 +657,117 @@ void SectionsView::DrawGhost(HDC device)
     DrawGlyph(device, section.tiles[static_cast<std::size_t>(dragIndex_)], box.left + 6, box.top + 6, 32);
 }
 
+int SectionsView::PanelAt(int x, int y) const
+{
+    const int left = kMargin - 8;
+    const int right = std::max(kMargin, clientWidth_ - 8);
+    if (x < left || x > right) {
+        return -1;
+    }
+
+    for (std::size_t index = 0; index < layouts_.size(); ++index) {
+        const SectionLayout& layout = layouts_[index];
+        const int top = layout.headerTop - scrollY_ - 8;
+        const int bottom = layout.rowsTop - scrollY_ + layout.rows * (TileHeight() + kGap) - kGap + 8;
+
+        if (y >= top && y <= bottom) {
+            return static_cast<int>(index);
+        }
+    }
+
+    return -1;
+}
+
+int SectionsView::SectionSlotAt(int y) const
+{
+    const int count = static_cast<int>(layouts_.size());
+    if (count == 0) {
+        return 0;
+    }
+
+    for (int index = 0; index < count; ++index) {
+        const SectionLayout& layout = layouts_[static_cast<std::size_t>(index)];
+        const int top = layout.headerTop - scrollY_;
+        const int bottom = layout.rowsTop - scrollY_ + layout.rows * (TileHeight() + kGap);
+
+        if (y < top) {
+            return index;
+        }
+
+        if (y <= bottom) {
+            const int middle = top + (bottom - top) / 2;
+            return (y < middle) ? index : index + 1;
+        }
+    }
+
+    return count;
+}
+
+void SectionsView::DrawSectionMarker(HDC device)
+{
+    if (sectionDropSlot_ < 0 || layouts_.empty()) {
+        return;
+    }
+
+    const int count = static_cast<int>(layouts_.size());
+    int y = 0;
+
+    if (sectionDropSlot_ >= count) {
+        const SectionLayout& last = layouts_.back();
+        y = last.rowsTop - scrollY_ + last.rows * (TileHeight() + kGap) - kGap + 10;
+    } else {
+        y = layouts_[static_cast<std::size_t>(sectionDropSlot_)].headerTop - scrollY_ - 10;
+    }
+
+    RECT marker{kMargin, y - 1, std::max(kMargin, clientWidth_ - kMargin), y + 2};
+
+    HBRUSH brush = CreateSolidBrush(kDropMark);
+    FillRect(device, &marker, brush);
+    DeleteObject(brush);
+}
+
+void SectionsView::DrawSectionGhost(HDC device)
+{
+    if (sectionDragIndex_ < 0 || sectionDragIndex_ >= static_cast<int>(sections_.size())) {
+        return;
+    }
+
+    const std::wstring& name = sections_[static_cast<std::size_t>(sectionDragIndex_)].name;
+
+    HGDIOBJ oldFont = SelectObject(
+        device,
+        titleFont_ != nullptr ? titleFont_ : GetStockObject(DEFAULT_GUI_FONT));
+
+    SIZE textSize{};
+    GetTextExtentPoint32W(device, name.c_str(), static_cast<int>(name.size()), &textSize);
+
+    const int width = textSize.cx + 24;
+    const int height = 24;
+    RECT box{
+        dragPoint_.x - width / 2,
+        dragPoint_.y - height / 2,
+        dragPoint_.x + width / 2,
+        dragPoint_.y + height / 2};
+
+    HBRUSH fill = CreateSolidBrush(RGB(0xFF, 0xFF, 0xFF));
+    FillRect(device, &box, fill);
+    DeleteObject(fill);
+
+    HPEN border = CreatePen(PS_SOLID, 1, kTileBorderHover);
+    HGDIOBJ oldPen = SelectObject(device, border);
+    HGDIOBJ oldBrush = SelectObject(device, GetStockObject(NULL_BRUSH));
+    RoundRect(device, box.left, box.top, box.right - 1, box.bottom - 1, 8, 8);
+    SelectObject(device, oldBrush);
+    SelectObject(device, oldPen);
+    DeleteObject(border);
+
+    SetBkMode(device, TRANSPARENT);
+    SetTextColor(device, kHeaderColor);
+    DrawTextW(device, name.c_str(), -1, &box, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+
+    SelectObject(device, oldFont);
+}
+
 void SectionsView::OnMouseMove(int x, int y)
 {
     if (!trackingLeave_) {
@@ -644,6 +780,23 @@ void SectionsView::OnMouseMove(int x, int y)
     }
 
     if (pressed_) {
+        if (!sectionDragging_ && pressedHeader_ >= 0 && !deleteMode_) {
+            if (std::abs(x - pressPoint_.x) >= kDragThreshold
+                || std::abs(y - pressPoint_.y) >= kDragThreshold) {
+                sectionDragging_ = true;
+                sectionDragIndex_ = pressedHeader_;
+                sectionDropSlot_ = SectionSlotAt(y);
+                SetCursor(LoadCursorW(nullptr, IDC_SIZENS));
+            }
+        }
+
+        if (sectionDragging_) {
+            dragPoint_ = POINT{x, y};
+            sectionDropSlot_ = SectionSlotAt(y);
+            InvalidateRect(window_, nullptr, FALSE);
+            return;
+        }
+
         if (!dragging_ && pressedSection_ >= 0 && pressedSection_ < static_cast<int>(layouts_.size())
             && pressedIndex_ >= 0
             && pressedIndex_ < layouts_[static_cast<std::size_t>(pressedSection_)].itemCount) {
@@ -696,6 +849,13 @@ void SectionsView::OnLeftButtonDown(int x, int y)
             const TileRef hit = HitTest(x, y);
             pressedSection_ = hit.section;
             pressedIndex_ = hit.index;
+
+            if (pressedSection_ < 0 && !deleteMode_) {
+                const int panel = PanelAt(x, y);
+                if (panel >= 0) {
+                    pressedHeader_ = panel;
+                }
+            }
         }
     }
 
@@ -715,6 +875,9 @@ void SectionsView::OnLeftButtonUp(int x, int y)
     const int pressedIndex = pressedIndex_;
     const int pressedPencil = pressedPencil_;
     const int pressedHeader = pressedHeader_;
+    const bool wasSectionDragging = sectionDragging_;
+    const int sectionFrom = sectionDragIndex_;
+    const int sectionSlot = sectionDropSlot_;
 
     const TileRef hit = HitTest(x, y);
     const int pencil = PencilAt(x, y);
@@ -723,6 +886,18 @@ void SectionsView::OnLeftButtonUp(int x, int y)
     const bool canDeleteSection = sections_.size() > 1;
 
     CancelInteraction();
+
+    if (wasSectionDragging) {
+        const int count = static_cast<int>(sections_.size());
+        if (sectionFrom >= 0 && sectionFrom < count && sectionSlot >= 0 && sectionSlot <= count) {
+            if (sectionSlot != sectionFrom && sectionSlot != sectionFrom + 1 && OnSectionMoved) {
+                OnSectionMoved(
+                    static_cast<std::size_t>(sectionFrom),
+                    static_cast<std::size_t>(sectionSlot));
+            }
+        }
+        return;
+    }
 
     if (wasDragging) {
         if (dragSection >= 0 && dropSection >= 0 && dragIndex >= 0 && dropIndex >= 0) {
@@ -790,6 +965,9 @@ void SectionsView::CancelInteraction()
     pressedIndex_ = -1;
     pressedPencil_ = -1;
     pressedHeader_ = -1;
+    sectionDragging_ = false;
+    sectionDragIndex_ = -1;
+    sectionDropSlot_ = -1;
     dragging_ = false;
     dragSection_ = -1;
     dragIndex_ = -1;
@@ -865,6 +1043,9 @@ LRESULT SectionsView::HandleMessage(HWND window, UINT message, WPARAM wParam, LP
             pressedIndex_ = -1;
             pressedPencil_ = -1;
             pressedHeader_ = -1;
+            sectionDragging_ = false;
+            sectionDragIndex_ = -1;
+            sectionDropSlot_ = -1;
             dragging_ = false;
             dragSection_ = -1;
             dragIndex_ = -1;
